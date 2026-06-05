@@ -1,0 +1,178 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Functions ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function getUserRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && 
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             getUserRole() == 'admin';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Entity Validations ---
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'role', 'createdAt']) &&
+             data.keys().size() == 5 &&
+             data.uid == request.auth.uid &&
+             data.email is string &&
+             data.role in ['admin', 'employee'] &&
+             data.createdAt is string;
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['id', 'name', 'dailyWage', 'userId']) &&
+             data.keys().size() <= 8 &&
+             data.id is string &&
+             data.userId is string &&
+             data.dailyWage is number;
+    }
+
+    function isValidAttendance(data) {
+      return data.keys().hasAll(['id', 'employeeId', 'employeeName', 'date', 'status', 'userId']) &&
+             data.keys().size() <= 11 &&
+             data.id is string &&
+             data.employeeId is string &&
+             data.date is string &&
+             data.status in ['Present', 'Absent', 'Leave', 'Half Day'] &&
+             data.userId == request.auth.uid &&
+             (data.get('employeeName', '') is string) &&
+             (data.get('employeeEmail', '') is string) &&
+             (data.get('checkInTime', '') is string) &&
+             (data.get('checkOutTime', '') is string);
+    }
+
+    function isValidOvertime(data) {
+      return data.keys().hasAll(['id', 'employeeId', 'date', 'hours', 'ratePerHour', 'userId']) &&
+             data.keys().size() <= 8 &&
+             data.id is string &&
+             data.employeeId is string &&
+             data.date is string &&
+             data.hours is number && data.hours >= 0 &&
+             data.ratePerHour is number && data.ratePerHour >= 0 &&
+             data.userId == request.auth.uid &&
+             (data.get('employeeEmail', '') is string);
+    }
+
+    function isValidAdvance(data) {
+      return data.keys().hasAll(['id', 'employeeId', 'date', 'amount', 'userId']) &&
+             data.keys().size() <= 8 &&
+             data.id is string &&
+             data.employeeId is string &&
+             data.date is string &&
+             data.amount is number && data.amount >= 0 &&
+             data.userId == request.auth.uid &&
+             (data.get('notes', '') is string) &&
+             (data.get('employeeEmail', '') is string);
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll(['type', 'message', 'timestamp', 'userId']) &&
+             data.keys().size() <= 5 &&
+             data.type is string &&
+             data.message is string &&
+             data.timestamp is string &&
+             data.userId == request.auth.uid;
+    }
+
+    function isValidLeaveRequest(data) {
+      return data.keys().hasAll(['id', 'employeeId', 'employeeName', 'employeeEmail', 'startDate', 'endDate', 'reason', 'status', 'createdAt', 'userId']) &&
+             data.keys().size() <= 10 &&
+             data.id is string &&
+             data.employeeId is string &&
+             data.employeeEmail is string &&
+             (data.status in ['pending', 'approved', 'rejected']) &&
+             data.userId is string;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['id', 'senderId', 'senderName', 'senderEmail', 'recipientId', 'recipientEmail', 'text', 'createdAt', 'userId']) &&
+             data.keys().size() <= 9 &&
+             data.id is string &&
+             data.senderEmail is string &&
+             data.recipientEmail is string &&
+             data.userId is string;
+    }
+
+    // --- Match Groups ---
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) && isValidUser(incoming());
+      allow update: if (isOwner(uid) || isAdmin()) && isValidUser(incoming());
+      allow delete: if isAdmin();
+    }
+
+    match /employees/{empId} {
+      allow list, get: if isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.email == request.auth.token.email);
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /attendance/{attId} {
+      allow list, get: if isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.employeeEmail == request.auth.token.email);
+      allow create: if isAdmin() || (isSignedIn() && request.resource.data.employeeEmail == request.auth.token.email && isValidAttendance(request.resource));
+      allow update: if isAdmin() || (isSignedIn() && resource.data.employeeEmail == request.auth.token.email && request.resource.data.employeeEmail == request.auth.token.email && isValidAttendance(request.resource));
+      allow delete: if isAdmin();
+    }
+
+    match /overtime/{otId} {
+      allow list, get: if isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.employeeEmail == request.auth.token.email);
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /advances/{advId} {
+      allow list, get: if isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.employeeEmail == request.auth.token.email);
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /activities/{actId} {
+      allow list, get: if isAdmin();
+      allow create: if isAdmin() && isValidActivity(incoming());
+      allow delete: if false; 
+    }
+
+    match /leave_requests/{lrId} {
+      allow list, get: if isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.employeeEmail == request.auth.token.email);
+      allow create: if (isAdmin() || (isSignedIn() && request.resource.data.employeeEmail == request.auth.token.email)) && isValidLeaveRequest(incoming());
+      allow update: if isAdmin() && isValidLeaveRequest(incoming());
+      allow delete: if isAdmin();
+    }
+
+    match /messages/{mId} {
+      allow list, get: if isSignedIn() && (resource.data.userId == request.auth.uid || 
+                         resource.data.senderEmail == request.auth.token.email || 
+                         resource.data.recipientEmail == request.auth.token.email);
+      allow create: if isSignedIn() && isValidMessage(incoming());
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,131 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700;850&family=Space+Grotesk:wght@500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Space Grotesk", sans-serif;
+}
+
+/* Custom fade details */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes pulseSubtle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.85; }
+}
+
+.animate-pulse-subtle {
+  animation: pulseSubtle 2s infinite ease-in-out;
+}
+
+/* Scrollbar customizations */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Hovering styling details */
+.hovering-accent {
+  transition: all 0.2s ease-in-out;
+}
+.hovering-accent:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 12px rgba(148, 163, 184, 0.08);
+}
+
+/* Custom viewport tweaks for bottom iOS home indicator */
+@supports (padding: env(safe-area-inset-bottom)) {
+  nav {
+    padding-bottom: calc(env(safe-area-inset-bottom) * 0.7);
+    height: calc(4rem + env(safe-area-inset-bottom) * 0.7);
+  }
+}
+
+/* PRINTER OPTIMIZED DIRECTIVES */
+@media print {
+  html, body {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    font-size: 11pt !important;
+    font-family: serif !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Hide absolutely everything but the print target container */
+  header, 
+  nav, 
+  aside,
+  button, 
+  form, 
+  .print\:hidden {
+    display: none !important;
+  }
+
+  /* Make reports fit exact layout widths and disable borders */
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    box-shadow: none !important;
+    max-width: 100% !important;
+  }
+
+  /* Renders table fully visible */
+  table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    page-break-inside: auto !important;
+  }
+  tr {
+    page-break-inside: avoid !important;
+    page-break-after: auto !important;
+  }
+  thead {
+    display: table-header-group !important;
+  }
+
+  /* Remove heavy background gray shading */
+  th, td {
+    border-bottom: 1px solid #71717a !important;
+    background-color: transparent !important;
+    color: #000000 !important;
+    padding: 6pt 4pt !important;
+  }
+
+  /* Hide custom metrics widgets in grid */
+  #aggregates-report-box {
+    grid-template-cols: repeat(4, 1fr) !important;
+    gap: 8pt !important;
+    margin-bottom: 20pt !important;
+  }
+
+  #aggregates-report-box > div {
+    border: 1px solid #a1a1aa !important;
+    box-shadow: none !important;
+    padding: 6pt !important;
+  }
+
+  /* Ensure page breaks cleanly */
+  .page-break {
+    page-break-before: always !important;
+  }
+}

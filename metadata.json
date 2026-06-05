@@ -1,0 +1,6 @@
+{
+  "name": "Salary & Attendance Calculator",
+  "description": "A professional mobile-first application for contractors, supervisors, and owners to track employee attendance, wages, overtime, and advances with real-time Firebase cloud sync and professional reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

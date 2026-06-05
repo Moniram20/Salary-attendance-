@@ -1,0 +1,72 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Stores user roles and basic info linked to Auth UID",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "name": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "employee"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Employee payroll and record details",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "dailyWage": { "type": "number" },
+        "userId": { "type": "string" }
+      }
+    },
+    "Attendance": {
+      "title": "Attendance",
+      "description": "Daily attendance records",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "employeeEmail": { "type": "string" },
+        "date": { "type": "string" },
+        "status": { "type": "string" },
+        "userId": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": "UserProfile",
+      "description": "Primary user profiles"
+    },
+    "/employees/{empId}": {
+      "schema": "Employee",
+      "description": "Employee master records"
+    },
+    "/attendance/{attId}": {
+      "schema": "Attendance",
+      "description": "Attendance history"
+    },
+    "/overtime/{otId}": {
+      "schema": "object",
+      "description": "Overtime records"
+    },
+    "/advances/{advId}": {
+      "schema": "object",
+      "description": "Salary advances"
+    },
+    "/leave_requests/{lrId}": {
+      "schema": "object",
+      "description": "Leave requests"
+    },
+    "/messages/{mId}": {
+      "schema": "object",
+      "description": "Communication system"
+    }
+  }
+}
