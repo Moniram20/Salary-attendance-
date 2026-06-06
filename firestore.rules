@@ -58,16 +58,37 @@ service cloud.firestore {
 
     function isValidAttendance(data) {
       return data.keys().hasAll(['id', 'employeeId', 'employeeName', 'date', 'status', 'userId']) &&
-             data.keys().size() <= 11 &&
+             data.keys().size() <= 22 &&
              data.id is string &&
              data.employeeId is string &&
              data.date is string &&
              data.status in ['Present', 'Absent', 'Leave', 'Half Day'] &&
-             data.userId == request.auth.uid &&
+             data.userId is string &&
+             (data.userId == request.auth.uid || (data.get('employeeEmail', '') == request.auth.token.email)) &&
              (data.get('employeeName', '') is string) &&
              (data.get('employeeEmail', '') is string) &&
              (data.get('checkInTime', '') is string) &&
-             (data.get('checkOutTime', '') is string);
+             (data.get('checkOutTime', '') is string) &&
+             (data.get('latitude', 0.0) is number) &&
+             (data.get('longitude', 0.0) is number) &&
+             (data.get('distance', 0.0) is number) &&
+             (data.get('inLatitude', 0.0) is number) &&
+             (data.get('inLongitude', 0.0) is number) &&
+             (data.get('inDistance', 0.0) is number) &&
+             (data.get('outLatitude', 0.0) is number) &&
+             (data.get('outLongitude', 0.0) is number) &&
+             (data.get('outDistance', 0.0) is number) &&
+             (data.get('inSelfieUrl', '') is string) &&
+             (data.get('outSelfieUrl', '') is string);
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['latitude', 'longitude', 'radius']) &&
+             data.keys().size() <= 5 &&
+             data.latitude is number &&
+             data.longitude is number &&
+             data.radius in [50, 100, 200, 500] &&
+             (data.get('updatedAt', '') is string);
     }
 
     function isValidOvertime(data) {
@@ -173,6 +194,12 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidMessage(incoming());
       allow update: if false;
       allow delete: if isAdmin();
+    }
+
+    match /settings/{adminId} {
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin() && isOwner(adminId) && isValidSettings(incoming());
+      allow delete: if isAdmin() && isOwner(adminId);
     }
   }
 }

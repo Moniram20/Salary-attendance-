@@ -36,6 +36,25 @@ export interface AttendanceRecord {
   checkInTime: string; // HH:mm
   checkOutTime: string; // HH:mm
   userId: string;
+  // Geofencing coordinates and metric distances for auditing
+  latitude?: number;
+  longitude?: number;
+  distance?: number;
+  inLatitude?: number;
+  inLongitude?: number;
+  inDistance?: number;
+  outLatitude?: number;
+  outLongitude?: number;
+  outDistance?: number;
+  inSelfieUrl?: string;
+  outSelfieUrl?: string;
+}
+
+export interface AttendanceSettings {
+  latitude: number;
+  longitude: number;
+  radius: number; // in meters
+  updatedAt: string;
 }
 
 export type AttendanceDb = Record<string, Record<string, AttendanceRecord>>;

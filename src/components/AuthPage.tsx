@@ -14,10 +14,8 @@ import {
   signUpWithEmail, 
   resetPassword,
   initializeGoogleProfile,
-  getUserProfile,
-  db
+  getUserProfile
 } from '../lib/firebase';
-import { collection, query, where, getDocs } from 'firebase/firestore';
 import { UserRole } from '../types';
 
 interface AuthPageProps {

@@ -35,8 +35,31 @@
         "employeeEmail": { "type": "string" },
         "date": { "type": "string" },
         "status": { "type": "string" },
-        "userId": { "type": "string" }
+        "userId": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "distance": { "type": "number" },
+        "inLatitude": { "type": "number" },
+        "inLongitude": { "type": "number" },
+        "inDistance": { "type": "number" },
+        "outLatitude": { "type": "number" },
+        "outLongitude": { "type": "number" },
+        "outDistance": { "type": "number" },
+        "inSelfieUrl": { "type": "string" },
+        "outSelfieUrl": { "type": "string" }
       }
+    },
+    "AttendanceSettings": {
+      "title": "Attendance Settings",
+      "description": "Geo-fencing coordinates and allowed radius for checking in",
+      "type": "object",
+      "properties": {
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "radius": { "type": "number", "enum": [50, 100, 200, 500] },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["latitude", "longitude", "radius"]
     }
   },
   "firestore": {
@@ -67,6 +90,10 @@
     "/messages/{mId}": {
       "schema": "object",
       "description": "Communication system"
+    },
+    "/settings/{adminId}": {
+      "schema": "AttendanceSettings",
+      "description": "Geo-fencing settings config"
     }
   }
 }

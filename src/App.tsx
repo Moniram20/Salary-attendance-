@@ -12,6 +12,7 @@ import {
   collection, 
   query, 
   getDocs,
+  getDoc,
   where, 
   doc, 
   writeBatch,
@@ -20,7 +21,7 @@ import {
   or
 } from 'firebase/firestore';
 import { auth, db, logout, getUserProfile, handleFirestoreError, OperationType } from './lib/firebase';
-import { Employee, AttendanceDb, OvertimeRecord, AdvanceRecord, RecentActivity, AttendanceType, AttendanceRecord, UserProfile, UserRole, LeaveRequest, Message } from './types';
+import { Employee, AttendanceDb, OvertimeRecord, AdvanceRecord, RecentActivity, AttendanceType, AttendanceRecord, UserProfile, UserRole, LeaveRequest, Message, AttendanceSettings } from './types';
 
 // Icons & Subcomponents
 import { 
@@ -38,7 +39,8 @@ import {
   AlertTriangle,
   ShieldCheck,
   CalendarDays,
-  MessageSquare
+  MessageSquare,
+  Settings
 } from 'lucide-react';
 
 import Dashboard from './components/Dashboard';
@@ -52,11 +54,29 @@ import LeaveManager from './components/LeaveManager';
 import MessageCenter from './components/MessageCenter';
 import Reports from './components/Reports';
 import AuthPage from './components/AuthPage';
+import SettingsPanel from './components/SettingsPanel';
+import SelfieModal from './components/SelfieModal';
 
 type PendingAction = 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   | { type: 'upsert', collection: string, id: string, data: any }
   | { type: 'delete', collection: string, id: string };
+
+function calculateDistanceInMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371e3; // Earth's radius in meters
+  const phi1 = (lat1 * Math.PI) / 180;
+  const phi2 = (lat2 * Math.PI) / 180;
+  const deltaPhi = ((lat2 - lat1) * Math.PI) / 180;
+  const deltaLambda = ((lon2 - lon1) * Math.PI) / 180;
+
+  const a =
+    Math.sin(deltaPhi / 2) * Math.sin(deltaPhi / 2) +
+    Math.cos(phi1) * Math.cos(phi2) *
+    Math.sin(deltaLambda / 2) * Math.sin(deltaLambda / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+  return R * c; // Distance in meters
+}
 
 export default function App() {
   // Auth State
@@ -87,6 +107,19 @@ export default function App() {
   
   // Currency selection overlay
   const [showCurrencyDropdown, setShowCurrencyDropdown] = useState(false);
+
+  // Selfie capture states
+  const [selfieActionType, setSelfieActionType] = useState<'check-in' | 'check-out' | null>(null);
+  const [tempAttendanceData, setTempAttendanceData] = useState<{
+    status: 'Present' | 'Half Day';
+    checkIn: string;
+    checkOut: string;
+    empLat?: number;
+    empLng?: number;
+    distance?: number;
+    empId: string;
+    adminId: string;
+  } | null>(null);
 
   // Warning for unsaved changes
   useEffect(() => {
@@ -668,6 +701,63 @@ export default function App() {
     }
   };
 
+  const handleSelfieConfirmed = async (photoUrl: string) => {
+    if (!tempAttendanceData || !user) return;
+    
+    const { status, checkIn, checkOut, empLat, empLng, distance, empId, adminId } = tempAttendanceData;
+    const today = new Date().toISOString().split('T')[0];
+    const docId = `${today}_${empId}`;
+    const existingRecord = attendance[today]?.[empId];
+
+    const record: AttendanceRecord = {
+      id: docId,
+      employeeId: empId,
+      employeeName: employees.find(e => e.id === empId)?.name || '',
+      employeeEmail: user.email || '',
+      date: today,
+      status,
+      checkInTime: checkIn || existingRecord?.checkInTime || '',
+      checkOutTime: checkOut || existingRecord?.checkOutTime || '',
+      userId: adminId,
+      // Store details in latest fields
+      ...(empLat !== undefined && empLng !== undefined && distance !== undefined ? {
+        latitude: empLat,
+        longitude: empLng,
+        distance: parseFloat(distance.toFixed(2)),
+      } : {}),
+      // Specific check-in values
+      inLatitude: checkIn && empLat !== undefined ? empLat : existingRecord?.inLatitude,
+      inLongitude: checkIn && empLng !== undefined ? empLng : existingRecord?.inLongitude,
+      inDistance: checkIn && distance !== undefined ? parseFloat(distance.toFixed(2)) : existingRecord?.inDistance,
+      // Specific check-out values
+      outLatitude: checkOut && empLat !== undefined ? empLat : existingRecord?.outLatitude,
+      outLongitude: checkOut && empLng !== undefined ? empLng : existingRecord?.outLongitude,
+      outDistance: checkOut && distance !== undefined ? parseFloat(distance.toFixed(2)) : existingRecord?.outDistance,
+      inSelfieUrl: checkIn ? photoUrl : existingRecord?.inSelfieUrl,
+      outSelfieUrl: checkOut ? photoUrl : existingRecord?.outSelfieUrl,
+    };
+
+    setAttendance(prev => {
+      const next = { ...prev };
+      if (!next[today]) next[today] = {};
+      next[today][empId] = record;
+      return next;
+    });
+
+    try {
+      await setDoc(doc(db, 'attendance', docId), record);
+      const msg = `${checkOut ? 'Shift completed' : 'Checked-in'} successfully!`;
+      triggerNotification(msg, 'success');
+    } catch (err) {
+      console.error("Self attendance save failed", err);
+      triggerNotification("Failed to save attendance. Check connection.", "error");
+    } finally {
+      // Clear temp states
+      setSelfieActionType(null);
+      setTempAttendanceData(null);
+    }
+  };
+
   // Navigation panel targets
   const navigationTabs = userProfile?.role === 'admin' ? [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -679,6 +769,7 @@ export default function App() {
     { id: 'messages', label: 'Messages', icon: MessageSquare },
     { id: 'salary', label: 'Salary Calc', icon: Calculator },
     { id: 'reports', label: 'Reports', icon: FileText },
+    { id: 'settings', label: 'Settings', icon: Settings },
   ] : [
     { id: 'dashboard', label: 'My Portal', icon: LayoutDashboard },
     { id: 'leave', label: 'My Leaves', icon: CalendarDays },
@@ -851,40 +942,93 @@ export default function App() {
                 advances={advances}
                 currencySymbol={currency}
                 onMarkAttendance={async (status, checkIn, checkOut) => {
-                  const emp = employees[0];
+                  const emp = employees.find(e => e.email === user?.email) || employees[0];
                   if (!emp || !user) return;
-                  
-                  const today = new Date().toISOString().split('T')[0];
-                  const docId = `${today}_${emp.id}`;
-                  
-                  const record: AttendanceRecord = {
-                    id: docId,
-                    employeeId: emp.id,
-                    employeeName: emp.name,
-                    employeeEmail: user.email || '',
-                    date: today,
-                    status,
-                    checkInTime: checkIn || '',
-                    checkOutTime: checkOut || '',
-                    userId: emp.userId || user.uid // Ensure it links to the admin's workspace
-                  };
 
-                  setAttendance(prev => {
-                    const next = { ...prev };
-                    if (!next[today]) next[today] = {};
-                    next[today][emp.id] = record;
-                    return next;
-                  });
-
-                  // Employees save directly to Firestore for immediate update in admin dashboard
+                  // 1. Fetch geo-settings for the workplace
+                  let geoSettings: AttendanceSettings | null = null;
                   try {
-                    await setDoc(doc(db, 'attendance', docId), record);
-                    const msg = `${checkOut ? 'Shift completed' : 'Checked in'} at ${checkOut || checkIn}`;
-                    triggerNotification(msg, 'success');
+                    const settingsRef = doc(db, 'settings', emp.userId || user.uid);
+                    const settingsSnap = await getDoc(settingsRef);
+                    if (settingsSnap.exists()) {
+                      const data = settingsSnap.data() as AttendanceSettings;
+                      // Only treat as configured if latitude & longitude are non-zero (or defined)
+                      if (data.latitude !== 0 || data.longitude !== 0) {
+                        geoSettings = data;
+                      }
+                    }
                   } catch (err) {
-                    console.error("Self attendance save failed", err);
-                    triggerNotification("Failed to save attendance. Check connection.", "error");
+                    console.error("Error loading workspace geo settings:", err);
                   }
+
+                  let empLat: number | undefined;
+                  let empLng: number | undefined;
+                  let distance: number | undefined;
+
+                  // 2. If geoSettings are set, validate coordinates
+                  if (geoSettings) {
+                    if (!navigator.geolocation) {
+                      triggerNotification("Geolocation is not supported by your browser. Please enable location permission.", "error");
+                      return;
+                    }
+
+                    const getGPSPosition = (): Promise<GeolocationPosition> => {
+                      return new Promise((resolve, reject) => {
+                        navigator.geolocation.getCurrentPosition(resolve, reject, {
+                          enableHighAccuracy: true,
+                          timeout: 10000
+                        });
+                      });
+                    };
+
+                    let empPosition: GeolocationPosition;
+                    try {
+                      empPosition = await getGPSPosition();
+                      empLat = empPosition.coords.latitude;
+                      empLng = empPosition.coords.longitude;
+                    } catch (err: unknown) {
+                      console.error("GPS fetch error:", err);
+                      let errMsg = "Please enable location permission to mark attendance.";
+                      const gpsError = err as GeolocationPositionError;
+                      if (gpsError && gpsError.code === gpsError.PERMISSION_DENIED) {
+                        errMsg = "Please enable location permission. Attendance is blocked without GPS verification.";
+                      } else if (gpsError && gpsError.code === gpsError.TIMEOUT) {
+                        errMsg = "GPS request timed out. Please try again in an area with clear reception.";
+                      }
+                      triggerNotification(errMsg, "error");
+                      return;
+                    }
+
+                    // Calculate straight-line distance
+                    const dist = calculateDistanceInMeters(
+                      empLat,
+                      empLng,
+                      geoSettings.latitude,
+                      geoSettings.longitude
+                    );
+                    distance = dist;
+
+                    const radius = geoSettings.radius || 100;
+                    if (dist > radius) {
+                      const msg = `You are outside the attendance zone (Distance: ${dist.toFixed(1)}m). Allowed radius is ${radius}m.`;
+                      triggerNotification(msg, "error");
+                      return;
+                    }
+                  }
+
+                  // 3. Trigger Selfie Modal instead of immediate save
+                  const actionType = checkOut ? 'check-out' : 'check-in';
+                  setTempAttendanceData({
+                    status,
+                    checkIn: checkIn || '',
+                    checkOut: checkOut || '',
+                    empLat,
+                    empLng,
+                    distance,
+                    empId: emp.id,
+                    adminId: emp.userId || user.uid,
+                  });
+                  setSelfieActionType(actionType);
                 }}
               />
             )
@@ -976,6 +1120,13 @@ export default function App() {
               currencySymbol={currency}
             />
           )}
+
+          {activeTab === 'settings' && userProfile?.role === 'admin' && (
+            <SettingsPanel
+              adminId={user.uid}
+              showNotification={triggerNotification}
+            />
+          )}
         </main>
       </div>
 
@@ -1000,6 +1151,21 @@ export default function App() {
           );
         })}
       </nav>
+
+      {selfieActionType && tempAttendanceData && (
+        <SelfieModal
+          employeeId={tempAttendanceData.empId}
+          adminId={tempAttendanceData.adminId}
+          actionType={selfieActionType}
+          onConfirm={handleSelfieConfirmed}
+          onCancel={() => {
+            setSelfieActionType(null);
+            setTempAttendanceData(null);
+            triggerNotification("Attendance checking aborted - selfie is required.", "error");
+          }}
+          showNotification={triggerNotification}
+        />
+      )}
 
       {/* Floating Success Alert Toast alerts */}
       {notification && (

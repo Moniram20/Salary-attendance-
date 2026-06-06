@@ -11,7 +11,8 @@ import {
   Zap, 
   HelpCircle,
   FileSpreadsheet,
-  Clock as ClockIcon
+  Clock as ClockIcon,
+  X
 } from 'lucide-react';
 import { Employee, AttendanceDb, AttendanceType, AttendanceRecord } from '../types';
 
@@ -32,6 +33,7 @@ export default function AttendanceManager({
 }: AttendanceManagerProps) {
   const [activeSubTab, setActiveSubTab] = useState<'daily' | 'monthly'>('daily');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedFullsizeImage, setSelectedFullsizeImage] = useState<string | null>(null);
   
   // Monthly overview state
   const [targetMonth, setTargetMonth] = useState(new Date().getMonth()); // 0-11
@@ -198,6 +200,35 @@ export default function AttendanceManager({
                         </div>
                       </div>
                     )}
+
+                    {record && (record.inSelfieUrl || record.outSelfieUrl) && (
+                      <div className="flex gap-4 mt-3.5 pt-3.5 border-t border-slate-100 flex-wrap">
+                        {record.inSelfieUrl && (
+                          <div className="flex flex-col items-center">
+                            <span className="text-[9px] font-bold text-slate-450 uppercase tracking-widest mb-1.5">In Selfie</span>
+                            <img
+                              src={record.inSelfieUrl}
+                              alt={`${emp.name} check-in`}
+                              onClick={() => setSelectedFullsizeImage(record.inSelfieUrl || null)}
+                              className="w-12 h-12 object-cover rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 active:scale-95 hover:border-blue-450 transition duration-150 shadow-xs"
+                              referrerPolicy="no-referrer"
+                            />
+                          </div>
+                        )}
+                        {record.outSelfieUrl && (
+                          <div className="flex flex-col items-center">
+                            <span className="text-[9px] font-bold text-slate-450 uppercase tracking-widest mb-1.5">Out Selfie</span>
+                            <img
+                              src={record.outSelfieUrl}
+                              alt={`${emp.name} check-out`}
+                              onClick={() => setSelectedFullsizeImage(record.outSelfieUrl || null)}
+                              className="w-12 h-12 object-cover rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 active:scale-95 hover:border-blue-450 transition duration-150 shadow-xs"
+                              referrerPolicy="no-referrer"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -245,6 +276,32 @@ export default function AttendanceManager({
                 })}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {selectedFullsizeImage && (
+        <div 
+          className="fixed inset-0 z-55 bg-slate-900/80 backdrop-blur-md flex items-center justify-center p-4"
+          onClick={() => setSelectedFullsizeImage(null)}
+        >
+          <div className="relative max-w-lg w-full bg-white rounded-3xl p-3 shadow-2xl overflow-hidden border border-slate-100 flex flex-col items-center animate-in zoom-in-95 duration-200">
+            <button 
+              onClick={() => setSelectedFullsizeImage(null)}
+              className="absolute top-4 right-4 bg-slate-900/60 hover:bg-slate-900/80 text-white rounded-full p-2 transition active:scale-95 cursor-pointer z-10"
+              aria-label="Close modal"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <img 
+              src={selectedFullsizeImage} 
+              alt="Full-size selfie audit verification" 
+              className="w-full h-auto max-h-[75vh] object-contain rounded-2xl"
+              referrerPolicy="no-referrer"
+            />
+            <p className="text-xs text-slate-500 font-bold uppercase tracking-wider mt-3 select-none">
+              Full Selfie Verification Image
+            </p>
           </div>
         </div>
       )}

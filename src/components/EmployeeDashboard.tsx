@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { 
   Calendar, 
   Clock, 
@@ -6,7 +6,8 @@ import {
   CheckCircle,
   AlertCircle,
   UserCircle,
-  LogOut
+  LogOut,
+  Loader
 } from 'lucide-react';
 import { Employee, OvertimeRecord, AdvanceRecord } from '../types';
 
@@ -16,7 +17,7 @@ interface EmployeeDashboardProps {
   overtime: OvertimeRecord[];
   advances: AdvanceRecord[];
   currencySymbol: string;
-  onMarkAttendance: (status: 'Present' | 'Half Day', checkIn?: string, checkOut?: string) => void;
+  onMarkAttendance: (status: 'Present' | 'Half Day', checkIn?: string, checkOut?: string) => Promise<void>;
 }
 
 export default function EmployeeDashboard({ 
@@ -28,6 +29,8 @@ export default function EmployeeDashboard({
   onMarkAttendance
 }: EmployeeDashboardProps) {
   
+  const [marking, setMarking] = useState(false);
+
   if (!employee) {
     return (
       <div className="bg-amber-50 border border-amber-200 p-6 rounded-3xl flex items-center gap-4 text-amber-800">
@@ -43,17 +46,27 @@ export default function EmployeeDashboard({
   const today = new Date().toISOString().split('T')[0];
   const todayRecord = attendance[today];
 
-  const handleCheckIn = () => {
-    const now = new Date();
-    const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-    onMarkAttendance('Present', time, '');
+  const handleCheckIn = async () => {
+    setMarking(true);
+    try {
+      const now = new Date();
+      const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+      await onMarkAttendance('Present', time, '');
+    } finally {
+      setMarking(false);
+    }
   };
 
-  const handleCheckOut = () => {
+  const handleCheckOut = async () => {
     if (!todayRecord) return;
-    const now = new Date();
-    const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-    onMarkAttendance('Present', todayRecord.checkInTime, time);
+    setMarking(true);
+    try {
+      const now = new Date();
+      const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+      await onMarkAttendance('Present', todayRecord.checkInTime, time);
+    } finally {
+      setMarking(false);
+    }
   };
 
   // Calculate local stats for visual feedback
@@ -90,18 +103,28 @@ export default function EmployeeDashboard({
             {!todayRecord?.checkInTime ? (
               <button 
                 onClick={handleCheckIn}
-                className="bg-blue-600 hover:bg-blue-700 text-white font-black px-8 py-4 rounded-3xl flex items-center gap-2 shadow-lg shadow-blue-200 transition-all active:scale-95 cursor-pointer"
+                disabled={marking}
+                className="bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white font-black px-8 py-4 rounded-3xl flex items-center gap-2 shadow-lg shadow-blue-200 transition-all active:scale-95 cursor-pointer"
               >
-                <Clock className="w-5 h-5" />
-                Check In
+                {marking ? (
+                  <Loader className="w-5 h-5 animate-spin" />
+                ) : (
+                  <Clock className="w-5 h-5" />
+                )}
+                {marking ? 'Locating GPS...' : 'Check In'}
               </button>
             ) : !todayRecord?.checkOutTime ? (
               <button 
                 onClick={handleCheckOut}
-                className="bg-rose-600 hover:bg-rose-700 text-white font-black px-8 py-4 rounded-3xl flex items-center gap-2 shadow-lg shadow-rose-200 transition-all active:scale-95 cursor-pointer"
+                disabled={marking}
+                className="bg-rose-600 hover:bg-rose-700 disabled:bg-slate-300 text-white font-black px-8 py-4 rounded-3xl flex items-center gap-2 shadow-lg shadow-rose-200 transition-all active:scale-95 cursor-pointer"
               >
-                <LogOut className="w-5 h-5" />
-                Check Out
+                {marking ? (
+                  <Loader className="w-5 h-5 animate-spin" />
+                ) : (
+                  <LogOut className="w-5 h-5" />
+                )}
+                {marking ? 'Locating GPS...' : 'Check Out'}
               </button>
             ) : (
               <div className="bg-emerald-50 border border-emerald-100 flex items-center gap-3 px-6 py-4 rounded-3xl text-emerald-700 font-black text-sm">
