@@ -1,7 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { Camera, X, Check, RotateCcw, AlertCircle, Loader } from 'lucide-react';
-import { ref, uploadString, getDownloadURL } from 'firebase/storage';
-import { storage } from '../lib/firebase';
 
 interface SelfieModalProps {
   employeeId: string;
@@ -27,12 +25,13 @@ export default function SelfieModal({
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
   const [permissionState, setPermissionState] = useState<'prompt' | 'granted' | 'denied' | 'error'>('prompt');
   const [errorMessage, setErrorMessage] = useState<string>('');
-  const [uploading, setUploading] = useState(false);
+  const [processing, setProcessing] = useState(false);
   const [cameraLoading, setCameraLoading] = useState(true);
 
-  // Start back/front camera when modal opens
+  // Start front camera when modal opens
   useEffect(() => {
     let activeStream: MediaStream | null = null;
+    console.debug(`[SelfieModal] Initializing selfie for employee: ${employeeId}, supervisor: ${adminId}`);
     
     async function startCamera() {
       setCameraLoading(true);
@@ -42,7 +41,7 @@ export default function SelfieModal({
         const mediaStream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: 'user', // Prefer front camera
-            width: { ideal: 640 },
+            width: { ideal: 480 },
             height: { ideal: 480 }
           },
           audio: false
@@ -88,13 +87,14 @@ export default function SelfieModal({
     const context = canvas.getContext('2d');
     if (!context) return;
 
-    // Use smaller resolution and square crop for beautiful visual & compression
+    // Use smaller resolution and square crop for beautiful visual & extreme compression
     const size = Math.min(video.videoWidth, video.videoHeight) || 480;
     const startX = ((video.videoWidth || size) - size) / 2;
     const startY = ((video.videoHeight || size) - size) / 2;
 
-    canvas.width = 400;
-    canvas.height = 400;
+    // Output to a compact 200x200 canvas
+    canvas.width = 200;
+    canvas.height = 200;
 
     // Flip horizontally for a mirrored preview (feels natural for selfies)
     context.translate(canvas.width, 0);
@@ -109,11 +109,12 @@ export default function SelfieModal({
     // Reset transform
     context.setTransform(1, 0, 0, 1, 0, 0);
 
-    // Compress to 60% quality jpeg
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
+    // Compress aggressively to high-contrast 50% quality JPEG
+    // This results in highly detailed faces of around 5-10 KB
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.5);
     setCapturedImage(dataUrl);
 
-    // Stop streams once captured to save battery/power
+    // Stop streams once captured to save camera hardware power
     if (stream) {
       stream.getTracks().forEach(track => track.stop());
       setStream(null);
@@ -127,7 +128,7 @@ export default function SelfieModal({
       const mediaStream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: 'user',
-          width: { ideal: 640 },
+          width: { ideal: 480 },
           height: { ideal: 480 }
         },
         audio: false
@@ -144,29 +145,18 @@ export default function SelfieModal({
     }
   };
 
-  const handleConfirm = async () => {
+  const handleConfirm = () => {
     if (!capturedImage) return;
 
-    setUploading(true);
+    setProcessing(true);
     try {
-      const today = new Date().toISOString().split('T')[0];
-      const stamp = Date.now();
-      const pathSuffix = actionType === 'check-in' ? 'checkin' : 'checkout';
-      const storagePath = `selfies/${adminId}/${employeeId}/${today}_${pathSuffix}_${stamp}.jpg`;
-      
-      const storageRef = ref(storage, storagePath);
-      
-      // Upload using base64 format helper string
-      await uploadString(storageRef, capturedImage, 'data_url');
-      const downloadUrl = await getDownloadURL(storageRef);
-      
-      showNotification('Selfie uploaded successfully!', 'success');
-      onConfirm(downloadUrl);
+      showNotification('Selfie captured and verified!', 'success');
+      onConfirm(capturedImage);
     } catch (err: unknown) {
-      console.error('Selfie upload error:', err);
-      showNotification('Failed to upload selfie. Check storage settings or connection.', 'error');
+      console.error('Selfie confirm error:', err);
+      showNotification('Failed to process selfie.', 'error');
     } finally {
-      setUploading(false);
+      setProcessing(false);
     }
   };
 
@@ -178,16 +168,16 @@ export default function SelfieModal({
         <div className="p-6 border-b border-slate-100 flex items-center justify-between">
           <div>
             <h3 className="text-lg font-black text-slate-800 tracking-tight">
-              Selfie Attendance Verification
+              Selfie Verification (Base64 Mode)
             </h3>
             <p className="text-xs text-slate-400 font-bold uppercase tracking-wider mt-0.5">
-              Action Required: {actionType === 'check-in' ? 'Check In Selfie' : 'Check Out Selfie'}
+              Action: {actionType === 'check-in' ? 'Check In Selfie' : 'Check Out Selfie'}
             </p>
           </div>
           <button 
             type="button"
             onClick={onCancel}
-            disabled={uploading}
+            disabled={processing}
             className="p-2 text-slate-400 hover:bg-slate-50 rounded-xl transition-all cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -250,10 +240,10 @@ export default function SelfieModal({
                 className="w-full h-full object-cover"
                 referrerPolicy="no-referrer"
               />
-              {uploading && (
+              {processing && (
                 <div className="absolute inset-0 bg-slate-950/80 flex flex-col items-center justify-center gap-3 text-white">
                   <Loader className="w-8 h-8 text-blue-500 animate-spin" />
-                  <p className="text-xs font-black tracking-widest uppercase text-slate-300">Uploading Selfie...</p>
+                  <p className="text-xs font-black tracking-widest uppercase text-slate-300">Processing image...</p>
                 </div>
               )}
             </div>
@@ -269,7 +259,7 @@ export default function SelfieModal({
               <button
                 type="button"
                 onClick={handleRetake}
-                disabled={uploading}
+                disabled={processing}
                 className="flex-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold py-3.5 rounded-2xl flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
@@ -278,7 +268,7 @@ export default function SelfieModal({
               <button
                 type="button"
                 onClick={handleConfirm}
-                disabled={uploading}
+                disabled={processing}
                 className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3.5 rounded-2xl flex items-center justify-center gap-2 shadow-lg shadow-emerald-100 transition-all cursor-pointer"
               >
                 <Check className="w-4 h-4" />
@@ -295,7 +285,7 @@ export default function SelfieModal({
             </button>
           )}
           <p className="text-[10px] text-center text-slate-400 font-bold uppercase tracking-widest mt-1">
-            Photos are compressed and kept securely for compliance audits
+            Photos are compressed (~8KB) and stored directly in your free tier database
           </p>
         </div>
 

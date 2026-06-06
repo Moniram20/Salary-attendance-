@@ -11,7 +11,6 @@ import {
   User
 } from 'firebase/auth';
 import { getFirestore, doc, getDoc, setDoc, collection, query, where, getDocs } from 'firebase/firestore';
-import { getStorage } from 'firebase/storage';
 import { UserProfile, UserRole } from '../types';
 import firebaseConfigModule from '../../firebase-applet-config.json';
 
@@ -27,7 +26,6 @@ const firebaseConfig = firebaseConfigModule as {
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
-export const storage = getStorage(app);
 export const auth = getAuth();
 export const googleProvider = new GoogleAuthProvider();
 
